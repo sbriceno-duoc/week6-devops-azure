@@ -1,0 +1,16 @@
+{
+  "name": "week6-devops-demo",
+  "version": "1.0.0",
+  "description": "Aplicación demo para Azure Container Registry - Experiencia DevOps Week 6",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["azure", "docker", "devops", "acr", "containers"],
+  "author": "Sebastian Briceño - Week 6 DevOps Team",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
