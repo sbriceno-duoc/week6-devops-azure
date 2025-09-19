@@ -1,112 +1,98 @@
-us
 # Azure DevOps Pipeline - Week 6 DevOps Demo
 # Sebastian Briceño - DUOC UC
 
 trigger:
-- main
-- develop
+  - main
+  - develop
 
 pool:
-  vmImage: 'ubuntu-latest'
+  vmImage: ubuntu-latest
 
 variables:
-  # Container registry service connection established during pipeline creation
-  dockerRegistryServiceConnection: 'week6acr2025-connection'
-  imageRepository: 'demo/week6-app'
-  containerRegistry: 'week6acr2025.azurecr.io'
-  dockerfilePath: '$(Build.SourcesDirectory)/Azure/Dockerfile'
-  tag: '$(Build.BuildId)'
+  dockerRegistryServiceConnection: week6acr2025-connection
+  imageRepository: demo/week6-app
+  containerRegistry: week6acr2025.azurecr.io
+  dockerfilePath: $(Build.SourcesDirectory)/Azure/Dockerfile
+  tag: $(Build.BuildId)
 
 stages:
-- stage: Build
-  displayName: 'Build and Test'
-  jobs:
-  - job: Build
-    displayName: 'Build Application'
-    steps:
-    - task: NodeTool@0
-      inputs:
-        versionSpec: '18.x'
-      displayName: 'Install Node.js'
+  - stage: Build
+    displayName: Build and Test
+    jobs:
+      - job: Build
+        displayName: Build Application
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: 18.x
+            displayName: Install Node.js
 
-    - script: |
-        cd Azure
-        npm install
-        npm test --if-present
-      displayName: 'npm install and test'
-
-    - task: PublishTestResults@2
-      condition: succeededOrFailed()
-      inputs:
-        testResultsFiles: 'Azure/test-results.xml'
-        testRunTitle: 'Node.js Tests'
-      displayName: 'Publish Test Results'
-
-- stage: Docker
-  displayName: 'Build and Push Docker Image'
-  dependsOn: Build
-  condition: succeeded()
-  jobs:
-  - job: Docker
-    displayName: 'Docker Build and Push'
-    steps:
-    - task: Docker@2
-      displayName: 'Build Docker image'
-      inputs:
-        command: 'build'
-        repository: '$(imageRepository)'
-        dockerfile: '$(dockerfilePath)'
-        containerRegistry: '$(dockerRegistryServiceConnection)'
-        tags: |
-          $(tag)
-          latest
-
-    - task: Docker@2
-      displayName: 'Push Docker image to ACR'
-      inputs:
-        command: 'push'
-        repository: '$(imageRepository)'
-        containerRegistry: '$(dockerRegistryServiceConnection)'
-        tags: |
-          $(tag)
-          latest
-
-    - script: |
-        echo "Image built and pushed successfully!"
-        echo "Image: $(containerRegistry)/$(imageRepository):$(tag)"
-        echo "Latest: $(containerRegistry)/$(imageRepository):latest"
-      displayName: 'Display Image Info'
-
-- stage: Deploy
-  displayName: 'Deploy to Azure VM'
-  dependsOn: Docker
-  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
-  jobs:
-  - deployment: DeployToVM
-    displayName: 'Deploy to Azure VM'
-    environment: 'production'
-    strategy:
-      runOnce:
-        deploy:
-          steps:
           - script: |
-              echo "Deploying to Azure VM..."
-              echo "Image: $(containerRegistry)/$(imageRepository):$(tag)"
-            displayName: 'Deploy Info'
-          
-          # Aquí se agregarían los pasos reales de despliegue
-          # Por ejemplo, usando Azure CLI o SSH tasks
-          
-- stage: Tests
-  displayName: 'Integration Tests'
-  dependsOn: Deploy
-  condition: succeeded()
-  jobs:
-  - job: IntegrationTests
-    displayName: 'Run Integration Tests'
-    steps:
-    - script: |
-        echo "Running integration tests..."
-        # curl -f http://VM_IP/health || exit 1
-        echo "Integration tests passed!"
-      displayName: 'Integration Tests'
+              cd Azure
+              npm install
+              npm test --if-present
+            displayName: npm install and test
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFiles: Azure/test-results.xml
+              testRunTitle: Node.js Tests
+            displayName: Publish Test Results
+
+  - stage: Docker
+    displayName: Build and Push Docker Image
+    dependsOn: Build
+    condition: succeeded()
+    jobs:
+      - job: Docker
+        displayName: Docker Build and Push
+        steps:
+          - task: Docker@2
+            displayName: Build Docker image
+            inputs:
+              command: buildAndPush
+              repository: $(imageRepository)
+              dockerfile: $(dockerfilePath)
+              containerRegistry: $(dockerRegistryServiceConnection)
+              tags: $(tag)
+
+          - script: |
+              echo "Docker image built and pushed to ACR"
+              echo "Repository: $(containerRegistry)/$(imageRepository):$(tag)"
+            displayName: Confirm Push Success
+
+
+  - stage: Deploy
+    displayName: Deploy to Azure VM
+    dependsOn: Docker
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: DeployToVM
+        displayName: Deploy to Azure VM
+        environment: production
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - script: |
+                    echo "Deploying to Azure VM..."
+                    echo "Image: $(containerRegistry)/$(imageRepository):$(tag)"
+                  displayName: Deploy Info
+                
+                # Aquí se agregarían los pasos reales de despliegue
+                # Por ejemplo, usando Azure CLI o SSH tasks
+                
+  - stage: Tests
+    displayName: Integration Tests
+    dependsOn: Deploy
+    condition: succeeded()
+    jobs:
+      - job: IntegrationTests
+        displayName: Run Integration Tests
+        steps:
+          - script: |
+              echo "Running integration tests..."
+              # curl -f http://VM_IP/health || exit 1
+              echo "Integration tests passed!"
+            displayName: Integration Tests
